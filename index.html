@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PGST 期待値計算（非公式）</title>
+<meta name="claude:search" content="PUKEY GODDESS SHOT TRICK（Drunken Goddess Reflux）の勝負で、グラスの度数・手札・酔い度・ファムのルールを入力すると、カードの使い方やチェンジごとの期待値と勝敗の確率を計算する非公式の攻略計算機。暗い酒場風の画面で、左に入力、右に期待値の高い順の選択肢が並ぶ。初回は確率の問題に正解すると使える。">
+
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="app">
+  <section class="left">
+    <header class="topbar">
+      <h1>PGST <span>期待値計算</span> <small>非公式ファンツール</small></h1>
+      <button type="button" id="btnSettings" class="btn ghost" title="設定">⚙ 設定</button>
+    </header>
+
+    <div class="panel" id="rulesPanel">
+      <div class="panel-h">
+        <span class="panel-t">ファムルール</span>
+        <select id="ruleAdd" aria-label="ファムルールを追加"></select>
+      </div>
+      <div id="ruleChips" class="chips"></div>
+      <div id="ruleExtra" class="extra"></div>
+    </div>
+
+    <div class="panel" id="glassPanel">
+      <div class="panel-h">
+        <span class="panel-t">グラステーブル</span>
+        <span class="hint" id="multHint"></span>
+      </div>
+      <div class="glasses" id="glasses"></div>
+      <div class="status">
+        <label class="stat me"><span>自分の酔い</span>
+          <span class="frac"><input type="number" id="P" inputmode="numeric"> / <input type="number" id="Pmax" inputmode="numeric"></span>
+        </label>
+        <label class="stat femme"><span>ファムの酔い</span>
+          <span class="frac"><input type="number" id="F" inputmode="numeric"> / <input type="number" id="Fmax" inputmode="numeric"></span>
+        </label>
+        <label class="stat"><span>手札上限</span><input type="number" id="handLimit" inputmode="numeric"></label>
+        <label class="stat" title="ドーピングで引く悪魔の肝臓の枚数に使います"><span>飲んだ杯数</span><input type="number" id="drunk" inputmode="numeric"></label>
+      </div>
+    </div>
+
+    <div class="panel" id="handPanel">
+      <div class="panel-h">
+        <span class="panel-t">手札 <span id="handCount" class="hint"></span></span>
+        <span class="add-card">
+          <select id="cardAdd" aria-label="カード"></select>
+          <select id="cardLv" aria-label="レベル"></select>
+          <button type="button" id="cardAddBtn" class="btn">追加</button>
+        </span>
+      </div>
+      <div id="handChips" class="chips hand"></div>
+    </div>
+  </section>
+
+  <section class="right">
+    <div class="res-h">
+      <div class="seg" id="segSort">
+        <button type="button" data-v="table">テーブル内</button>
+        <button type="button" data-v="change">チェンジ込み</button>
+      </div>
+      <div class="seg" id="segMode">
+        <button type="button" data-v="list">選択肢</button>
+        <button type="button" data-v="tables">テーブル一覧</button>
+      </div>
+      <div class="seg" id="segMetric">
+        <button type="button" data-v="diff">期待%差</button>
+        <button type="button" data-v="end">終了時の酔い</button>
+      </div>
+    </div>
+    <div id="summary" class="summary"></div>
+    <div id="results" class="results"></div>
+  </section>
+</div>
+
+<dialog id="settings">
+  <form method="dialog" class="settings">
+    <h2>設定</h2>
+    <fieldset>
+      <legend>コイン</legend>
+      <label>チェンジ費用 (2回目以降)<input type="number" id="sChangeCost" min="0"></label>
+      <label>このターンに使ったチェンジ回数<input type="number" id="sChangesUsed" min="0"></label>
+      <label>トリック税 (1枚あたり)<input type="number" id="sTax" min="0"></label>
+      <label class="row"><input type="checkbox" id="sShowCoin"> コイン毎期待%を表示する</label>
+      <p class="hint">ダブル・トリプル中はコインも2倍・3倍で計算します。</p>
+    </fieldset>
+    <fieldset>
+      <legend>カードの強化済みレベル（魂で解放したところまで）</legend>
+      <div id="sLevelCap" class="caps"></div>
+      <p class="hint">カードのレベルは、自分の酔い度からこの上限まで自動で決まります。</p>
+    </fieldset>
+    <fieldset>
+      <legend>計算の前提</legend>
+      <label>悪酔いの上昇量
+        <select id="sBadbuzz">
+          <option value="fixed">+1 固定 (gamerch)</option>
+          <option value="level">レベルごと +1〜+4 (英語圏攻略)</option>
+        </select>
+      </label>
+    </fieldset>
+    <fieldset>
+      <legend>チェンジで出るお酒 (解放済み / 魂Ⅴで出現2倍)</legend>
+      <div id="sPool" class="pool"></div>
+      <p class="hint">各グラスは、解放済みのお酒から独立にランダムに選ばれると仮定しています。</p>
+    </fieldset>
+    <div class="dlg-btns">
+      <button type="button" id="sReset" class="btn danger">入力を全部リセット</button>
+      <button value="close" class="btn">閉じる</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="gate" class="gate" hidden>
+  <div class="gate-box" role="dialog" aria-modal="true" aria-labelledby="gateTitle">
+    <h2 id="gateTitle">ご利用の前に</h2>
+    <p class="hint">PUKEY GODDESS SHOT TRICK の非公式ファンツールです。ゲームの開発元・販売元とは関係ありません。</p>
+    <p class="gate-warn">このサイトは最善手を計算してしまいます。自分で攻略を楽しみたい方は、ここで閉じてください。</p>
+    <p>使う方は、次の確率の問題に答えてください。</p>
+    <div id="gateQ" class="gate-q"></div>
+    <form id="gateForm" class="gate-form">
+      <input id="gateA" type="text" inputmode="decimal" autocomplete="off" placeholder="例: 3.5 または 7/2" aria-label="答え">
+      <button type="submit" class="btn primary">回答</button>
+    </form>
+    <div id="gateMsg" class="gate-msg" aria-live="polite"></div>
+  </div>
+</div>
+
+<script src="js/data.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/gate.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
